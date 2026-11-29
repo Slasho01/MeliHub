@@ -125,6 +125,13 @@ pub fn marcar_venta_si_nueva(conn: &mut PgConnection, order_id: &str, cuenta_id:
     Ok(n > 0)
 }
 
+/// Borra TODAS las marcas de ventas de una cuenta (para reprocesar las de las últimas 48h).
+pub fn limpiar_ventas_marcadas(conn: &mut PgConnection, cuenta_id: Uuid) -> ApiResult<usize> {
+    diesel::delete(falabella_ventas::table.filter(falabella_ventas::cuenta_id.eq(cuenta_id)))
+        .execute(conn)
+        .map_err(ApiError::from)
+}
+
 /// Quita la marca de una orden (para reintentarla si no se pudo aplicar su stock).
 pub fn desmarcar_venta(conn: &mut PgConnection, order_id: &str, cuenta_id: Uuid) -> ApiResult<()> {
     diesel::delete(

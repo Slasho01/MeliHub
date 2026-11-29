@@ -104,6 +104,37 @@ pub async fn vincular(user: AuthVendedor, q: web::Query<CuentaQuery>, pool: web:
     Ok(HttpResponse::Ok().json(serde_json::json!({ "total": total, "vinculados": vinculados, "no_encontrados": no_encontrados })))
 }
 
+/// Diagnóstico: órdenes crudas de Falabella (72h) + items de la 1ª — para ver cómo viene el SKU.
+pub async fn diag_ordenes(user: AuthVendedor, q: web::Query<CuentaQuery>, pool: web::Data<DbPool>, client: web::Data<FalabellaClient>) -> ApiResult<HttpResponse> {
+    user.exigir_edicion()?;
+    let (vid, cid) = (user.id, q.cuenta);
+    let cuenta = db::run(&pool, move |conn| svc::get(conn, cid, vid)).await?;
+    let api_key = crate::crypto::descifrar(&cuenta.api_key);
+    let desde = (chrono::Utc::now() - chrono::Duration::hours(72)).format("%Y-%m-%dT%H:%M:%S%:z").to_string();
+    let orders = client.get_orders(&cuenta.user_id, &api_key, &desde).await?;
+    let oid = orders.pointer("/SuccessResponse/Body/Orders/Order").and_then(|p| {
+        let primero = if p.is_array() { p.as_array().and_then(|a| a.first()).cloned() } else { Some(p.clone()) };
+        primero.and_then(|o| o.get("OrderId").and_then(|v| v.as_i64().map(|n| n.to_string()).or_else(|| v.as_str().map(|s| s.to_string()))))
+    });
+    let items = match &oid {
+        Some(id) => client.get_order_items(&cuenta.user_id, &api_key, id).await.ok(),
+        None => None,
+    };
+    Ok(HttpResponse::Ok().json(serde_json::json!({ "desde": desde, "primer_order_id": oid, "items_primera_orden": items, "orders": orders })))
+}
+
+/// Reprocesa las ventas de Falabella: borra las marcas (para desatascar órdenes vistas pero
+/// no aplicadas) y procesa las órdenes de las últimas 48h en el momento.
+pub async fn reprocesar(user: AuthVendedor, q: web::Query<CuentaQuery>, pool: web::Data<DbPool>, client: web::Data<FalabellaClient>, ml: web::Data<crate::ml::MlClient>) -> ApiResult<HttpResponse> {
+    user.exigir_edicion()?;
+    let (vid, cid) = (user.id, q.cuenta);
+    let cuenta = db::run(&pool, move |conn| svc::get(conn, cid, vid)).await?;
+    let cuenta_id = cuenta.id;
+    let borradas = db::run(&pool, move |conn| svc::limpiar_ventas_marcadas(conn, cuenta_id)).await?;
+    crate::jobs::procesar_ventas_cuenta(&pool, &ml, &client, &cuenta, true).await;
+    Ok(HttpResponse::Ok().json(serde_json::json!({ "ok": true, "marcas_borradas": borradas })))
+}
+
 /// Productos ya publicados en Falabella (para ver su estado/stock/imágenes).
 pub async fn productos_fala(user: AuthVendedor, q: web::Query<CuentaQuery>, pool: web::Data<DbPool>, client: web::Data<FalabellaClient>) -> ApiResult<HttpResponse> {
     let (vid, cid) = (user.id, q.cuenta);
