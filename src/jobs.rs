@@ -51,6 +51,14 @@ pub async fn procesar_ventas_cuenta(pool: &web::Data<DbPool>, ml: &web::Data<MlC
             }
         };
         log::info!("[falabella venta] cuenta {}: {} orden(es) en las últimas 48h", cuenta.user_id, ordenes.len());
+        // DIAGNÓSTICO: loguea el JSON crudo de los items de la 1ª orden (aunque ya esté vista),
+        // para ver el nombre exacto del campo del SKU.
+        if let Some(oid0) = ordenes.first().and_then(|o| o.get("OrderId")).and_then(|v| v.as_i64().map(|n| n.to_string()).or_else(|| v.as_str().map(|s| s.to_string()))) {
+            if let Ok(v) = fala.get_order_items(&cuenta.user_id, &api_key, &oid0).await {
+                let crudo: String = v.pointer("/SuccessResponse/Body/OrderItems/OrderItem").map(|x| x.to_string()).unwrap_or_else(|| v.to_string()).chars().take(700).collect();
+                log::info!("[falabella venta] RAW items orden {oid0}: {crudo}");
+            }
+        }
         for ord in ordenes {
             let order_id = ord
                 .get("OrderId")
