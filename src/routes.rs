@@ -72,6 +72,7 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
             .service(r("/falabella/vincular").route(post().to(fala::vincular)))
             .service(r("/falabella/diag-ordenes").route(get().to(fala::diag_ordenes)))
             .service(r("/falabella/reprocesar").route(post().to(fala::reprocesar)))
+            .service(r("/falabella/diag-feeds").route(get().to(fala::diag_feeds)))
             .service(r("/falabella/republicar").route(post().to(fala::republicar)))
             .service(r("/falabella/imagenes").route(post().to(fala::subir_imagenes)))
             .service(r("/falabella/estado").route(post().to(fala::cambiar_estado)))

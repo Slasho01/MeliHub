@@ -135,6 +135,36 @@ pub async fn reprocesar(user: AuthVendedor, q: web::Query<CuentaQuery>, pool: we
     Ok(HttpResponse::Ok().json(serde_json::json!({ "ok": true, "marcas_borradas": borradas })))
 }
 
+/// Diagnóstico de feeds: lista los feeds recientes (ProductUpdate = stock/precio) con su estado
+/// y, del último ProductUpdate, su detalle con los errores por producto. Así se ve si Falabella
+/// RECHAZA el stock (p. ej. OperatorCode errado) aunque la petición devuelva "Ok" (feed encolado).
+pub async fn diag_feeds(user: AuthVendedor, q: web::Query<CuentaQuery>, pool: web::Data<DbPool>, client: web::Data<FalabellaClient>) -> ApiResult<HttpResponse> {
+    user.exigir_edicion()?;
+    let (vid, cid) = (user.id, q.cuenta);
+    let cuenta = db::run(&pool, move |conn| svc::get(conn, cid, vid)).await?;
+    let api_key = crate::crypto::descifrar(&cuenta.api_key);
+    let feeds = client.feed_list(&cuenta.user_id, &api_key).await?;
+    // Busca el FeedID del ProductUpdate más reciente para traer su detalle de errores.
+    let feed_id = buscar_feed_update(&feeds);
+    let detalle = match &feed_id {
+        Some(id) => client.feed_status(&cuenta.user_id, &api_key, id).await.ok(),
+        None => None,
+    };
+    Ok(HttpResponse::Ok().json(serde_json::json!({ "feed_id_update": feed_id, "detalle_ultimo_update": detalle, "feeds": feeds })))
+}
+
+/// Encuentra el FeedID del feed de acción ProductUpdate más reciente en la respuesta de FeedList.
+fn buscar_feed_update(v: &serde_json::Value) -> Option<String> {
+    let feeds = v.pointer("/SuccessResponse/Body/Feed")?;
+    let lista: Vec<&serde_json::Value> = match feeds {
+        serde_json::Value::Array(a) => a.iter().collect(),
+        other => vec![other],
+    };
+    lista.into_iter()
+        .find(|f| f.get("Action").and_then(|a| a.as_str()) == Some("ProductUpdate"))
+        .and_then(|f| f.get("Feed").and_then(|x| x.as_str()).map(String::from))
+}
+
 /// Productos ya publicados en Falabella (para ver su estado/stock/imágenes).
 pub async fn productos_fala(user: AuthVendedor, q: web::Query<CuentaQuery>, pool: web::Data<DbPool>, client: web::Data<FalabellaClient>) -> ApiResult<HttpResponse> {
     let (vid, cid) = (user.id, q.cuenta);

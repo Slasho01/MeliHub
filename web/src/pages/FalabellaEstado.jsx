@@ -22,6 +22,12 @@ export default function FalabellaEstado({ cuenta }) {
     try { setDiag(await get(`/falabella/diag-ordenes?cuenta=${cuenta.id}`)) }
     catch (e) { setError(e.message) } finally { setBusy('') }
   }
+  const verFeeds = async () => {
+    if (!cuenta) return
+    setBusy('feeds'); setError(null); setDiag(null)
+    try { setDiag(await get(`/falabella/diag-feeds?cuenta=${cuenta.id}`)) }
+    catch (e) { setError(e.message) } finally { setBusy('') }
+  }
   const reprocesar = async () => {
     if (!cuenta) return
     if (!window.confirm('Reprocesar las ventas de Falabella de las últimas 48h (desatasca órdenes que no bajaron el stock). ¿Continuar?')) return
@@ -89,6 +95,7 @@ export default function FalabellaEstado({ cuenta }) {
         <div className="row" style={{ gap: 8 }}>
           <button className="btn btn-sm btn-accent" disabled={busy === 'vincular'} onClick={vincular} title="Re-enlaza las publicaciones de Falabella con tus productos por SKU (repara la sincronización de stock)">{busy === 'vincular' ? 'Vinculando…' : '🔗 Vincular por SKU'}</button>
           <button className="btn btn-sm" disabled={busy === 'repro'} onClick={reprocesar} title="Reprocesa las ventas de Falabella de las últimas 48h y baja el stock de lo vendido">{busy === 'repro' ? 'Reprocesando…' : '♻️ Reprocesar ventas'}</button>
+          <button className="btn btn-sm" disabled={busy === 'feeds'} onClick={verFeeds} title="Muestra los feeds de ProductUpdate (stock/precio) y sus errores: por qué Falabella no aplica el stock">{busy === 'feeds' ? '…' : '🧪 Diag. envío stock'}</button>
           <button className="btn btn-sm" disabled={busy === 'diag'} onClick={verDiag} title="Trae las órdenes crudas de Falabella para diagnosticar la sincronización de stock">{busy === 'diag' ? '…' : '🔍 Diag. órdenes'}</button>
           <button className="btn btn-sm" onClick={cargar}>↻ Actualizar</button>
         </div>
@@ -96,9 +103,8 @@ export default function FalabellaEstado({ cuenta }) {
       {msg && <div className="alert alert-ok">{msg}</div>}
       {diag && (
         <div className="card stack" style={{ gap: 6 }}>
-          <b className="sm">Diagnóstico de órdenes (cópialo y pégaselo a Claude)</b>
-          <div className="muted xs">Primera orden: {diag.primer_order_id || '— (no hay órdenes en 72h)'}</div>
-          <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 11, maxHeight: 320, overflow: 'auto', background: 'var(--bg)', padding: 8, borderRadius: 6, margin: 0 }}>{(() => { try { return JSON.stringify(diag.items_primera_orden || diag.orders || {}, null, 1).slice(0, 4000) } catch { return '(sin datos)' } })()}</pre>
+          <b className="sm">Diagnóstico (cópialo y pégaselo a Claude)</b>
+          <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 11, maxHeight: 320, overflow: 'auto', background: 'var(--bg)', padding: 8, borderRadius: 6, margin: 0 }}>{(() => { try { return JSON.stringify(diag.detalle_ultimo_update || diag.feeds || diag.items_primera_orden || diag.orders || diag || {}, null, 1).slice(0, 4000) } catch { return '(sin datos)' } })()}</pre>
         </div>
       )}
       {error && <div className="alert alert-bad">{error}</div>}
