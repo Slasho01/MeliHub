@@ -104,11 +104,24 @@ async fn main() -> std::io::Result<()> {
             // SPA (p. ej. /inventario) caen a index.html.
             .service(
                 actix_files::Files::new("/", "./web/dist")
-                    .index_file("index.html")
                     .default_handler(actix_web::dev::fn_service(|req: actix_web::dev::ServiceRequest| async {
                         let (http_req, _payload) = req.into_parts();
+                        // Un asset que no existe (tiene extensión en el último segmento) → 404 limpio,
+                        // NUNCA el index.html. Así un index.html cacheado que apunta a un JS viejo
+                        // recibe un 404 (y el navegador lo detecta) en vez de HTML con MIME erróneo.
+                        let es_asset = http_req.path().rsplit('/').next().map(|f| f.contains('.')).unwrap_or(false);
+                        if es_asset {
+                            let res = actix_web::HttpResponse::NotFound().finish();
+                            return Ok(actix_web::dev::ServiceResponse::new(http_req, res));
+                        }
+                        // Ruta del SPA (o "/") → index.html SIN caché, para que siempre referencie
+                        // el bundle actual tras cada deploy.
                         let file = actix_files::NamedFile::open("./web/dist/index.html")?;
-                        let res = file.into_response(&http_req);
+                        let mut res = file.into_response(&http_req);
+                        res.headers_mut().insert(
+                            actix_web::http::header::CACHE_CONTROL,
+                            actix_web::http::header::HeaderValue::from_static("no-cache, must-revalidate"),
+                        );
                         Ok(actix_web::dev::ServiceResponse::new(http_req, res))
                     })),
             )

@@ -98,7 +98,7 @@ export default function FalabellaEstado({ cuenta }) {
         <div className="card stack" style={{ gap: 6 }}>
           <b className="sm">Diagnóstico de órdenes (cópialo y pégaselo a Claude)</b>
           <div className="muted xs">Primera orden: {diag.primer_order_id || '— (no hay órdenes en 72h)'}</div>
-          <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 11, maxHeight: 320, overflow: 'auto', background: 'var(--bg)', padding: 8, borderRadius: 6, margin: 0 }}>{JSON.stringify(diag.items_primera_orden || diag.orders, null, 1).slice(0, 4000)}</pre>
+          <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 11, maxHeight: 320, overflow: 'auto', background: 'var(--bg)', padding: 8, borderRadius: 6, margin: 0 }}>{(() => { try { return JSON.stringify(diag.items_primera_orden || diag.orders || {}, null, 1).slice(0, 4000) } catch { return '(sin datos)' } })()}</pre>
         </div>
       )}
       {error && <div className="alert alert-bad">{error}</div>}
