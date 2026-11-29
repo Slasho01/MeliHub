@@ -50,6 +50,7 @@ pub async fn procesar_ventas_cuenta(pool: &web::Data<DbPool>, ml: &web::Data<MlC
                 return;
             }
         };
+        log::info!("[falabella venta] cuenta {}: {} orden(es) en las últimas 48h", cuenta.user_id, ordenes.len());
         for ord in ordenes {
             let order_id = ord
                 .get("OrderId")
@@ -79,11 +80,16 @@ pub async fn procesar_ventas_cuenta(pool: &web::Data<DbPool>, ml: &web::Data<MlC
                 Ok::<_, crate::errors::ApiError>(())
             })
             .await;
+            let mut aplicados = 0usize;
             for (sku, qty) in conteo {
                 let (cid, sku2) = (cuenta.id, sku.clone());
                 let pid = db::run(pool, move |conn| crate::services::falabella_services::producto_de_sku(conn, cid, &sku2)).await.ok().flatten();
-                let Some(pid) = pid else { continue };
+                let Some(pid) = pid else {
+                    log::warn!("[falabella venta] orden {order_id}: SKU '{sku}' NO está vinculado a un producto → el stock NO baja. Usa 'Vincular por SKU' en Falabella.");
+                    continue;
+                };
                 if let Ok(ventas) = db::run(pool, move |conn| crate::services::kit_services::aplicar_venta_con_kits(conn, pid, qty, "venta_falabella")).await {
+                    aplicados += 1;
                     log::info!("Falabella venta {order_id}: {sku} -{qty} ({} mov. de stock)", ventas.len());
                     if ml_ok {
                         for v in &ventas {
@@ -91,6 +97,12 @@ pub async fn procesar_ventas_cuenta(pool: &web::Data<DbPool>, ml: &web::Data<MlC
                         }
                     }
                 }
+            }
+            // Si ningún SKU de la orden estaba vinculado, desmarca para reintentarla después de vincular.
+            if aplicados == 0 {
+                let (cid, oid) = (cuenta.id, order_id.clone());
+                let _ = db::run(pool, move |conn| crate::services::falabella_services::desmarcar_venta(conn, &oid, cid)).await;
+                log::warn!("[falabella venta] orden {order_id}: ningún SKU vinculado → se reintentará el próximo ciclo.");
             }
         }
     }

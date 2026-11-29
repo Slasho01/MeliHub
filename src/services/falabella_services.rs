@@ -125,6 +125,17 @@ pub fn marcar_venta_si_nueva(conn: &mut PgConnection, order_id: &str, cuenta_id:
     Ok(n > 0)
 }
 
+/// Quita la marca de una orden (para reintentarla si no se pudo aplicar su stock).
+pub fn desmarcar_venta(conn: &mut PgConnection, order_id: &str, cuenta_id: Uuid) -> ApiResult<()> {
+    diesel::delete(
+        falabella_ventas::table
+            .filter(falabella_ventas::order_id.eq(order_id))
+            .filter(falabella_ventas::cuenta_id.eq(cuenta_id)),
+    )
+    .execute(conn)?;
+    Ok(())
+}
+
 /// Operador (facl/fape/faco) con que se publicó un producto en una cuenta (default facl).
 pub fn operador_de(conn: &mut PgConnection, producto_id: Uuid, cuenta_id: Uuid) -> String {
     falabella_publicaciones::table
