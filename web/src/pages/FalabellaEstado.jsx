@@ -72,10 +72,14 @@ export default function FalabellaEstado({ cuenta }) {
             // No asumimos el nombre del campo: escaneamos la unidad de negocio y tomamos lo que venga.
             let reservado = null, disponible = null
             if (bu) for (const [k, v] of Object.entries(bu)) {
+              // Solo valores simples: Falabella a veces devuelve objetos por sitio ({Site:…}) que
+              // romperían el render. Ignoramos cualquier cosa que no sea texto/número.
+              if (v == null || typeof v === 'object') continue
               if (/reserv/i.test(k)) reservado = v
               else if (/avail|dispon|sellable|saleable/i.test(k)) disponible = v
             }
-            return { sku: p.SellerSku, nombre: p.Name, qc: p.QCStatus, publicado: bu?.IsPublished === '1', stock: bu?.Stock, disponible, reservado, img: !!p.MainImage }
+            const stock = (bu?.Stock != null && typeof bu.Stock !== 'object') ? bu.Stock : null
+            return { sku: p.SellerSku, nombre: p.Name, qc: p.QCStatus, publicado: bu?.IsPublished === '1', stock, disponible, reservado, img: !!p.MainImage }
           })
         )
       })
