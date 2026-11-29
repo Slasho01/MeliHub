@@ -104,6 +104,8 @@ async fn main() -> std::io::Result<()> {
             // SPA (p. ej. /inventario) caen a index.html.
             .service(
                 actix_files::Files::new("/", "./web/dist")
+                    // "/" sirve index.html (si no, actix-files da "unable to render directory").
+                    .index_file("index.html")
                     .default_handler(actix_web::dev::fn_service(|req: actix_web::dev::ServiceRequest| async {
                         let (http_req, _payload) = req.into_parts();
                         // Un asset que no existe (tiene extensión en el último segmento) → 404 limpio,
