@@ -68,7 +68,14 @@ pub async fn procesar_ventas_cuenta(pool: &web::Data<DbPool>, ml: &web::Data<MlC
             // Cada OrderItem suele ser 1 unidad; agrupamos por SKU.
             let mut conteo: std::collections::HashMap<String, i32> = std::collections::HashMap::new();
             for it in &items {
-                if let Some(sku) = it.get("SellerSku").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+                // En las ÓRDENES de Falabella el SKU del vendedor viene en `Sku` (no `SellerSku`,
+                // que solo existe en el catálogo). Probamos ambos por robustez.
+                if let Some(sku) = it
+                    .get("Sku")
+                    .or_else(|| it.get("SellerSku"))
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.is_empty())
+                {
                     *conteo.entry(sku.to_string()).or_insert(0) += 1;
                 }
             }
