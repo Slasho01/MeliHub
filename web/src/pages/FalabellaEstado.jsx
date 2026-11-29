@@ -68,7 +68,14 @@ export default function FalabellaEstado({ cuenta }) {
         setProds(
           pr.map((p) => {
             const bu = Array.isArray(p.BusinessUnits?.BusinessUnit) ? p.BusinessUnits.BusinessUnit[0] : p.BusinessUnits?.BusinessUnit
-            return { sku: p.SellerSku, nombre: p.Name, qc: p.QCStatus, publicado: bu?.IsPublished === '1', stock: bu?.Stock, img: !!p.MainImage }
+            // Falabella separa inventario vendible y reservado (vendido, pendiente de despacho).
+            // No asumimos el nombre del campo: escaneamos la unidad de negocio y tomamos lo que venga.
+            let reservado = null, disponible = null
+            if (bu) for (const [k, v] of Object.entries(bu)) {
+              if (/reserv/i.test(k)) reservado = v
+              else if (/avail|dispon|sellable|saleable/i.test(k)) disponible = v
+            }
+            return { sku: p.SellerSku, nombre: p.Name, qc: p.QCStatus, publicado: bu?.IsPublished === '1', stock: bu?.Stock, disponible, reservado, img: !!p.MainImage }
           })
         )
       })
@@ -115,7 +122,7 @@ export default function FalabellaEstado({ cuenta }) {
       ) : (
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%' }}>
-            <thead><tr><th>Producto</th><th>SKU</th><th>Estado (QC)</th><th>Stock</th><th>Img</th><th>Publicado</th><th></th></tr></thead>
+            <thead><tr><th>Producto</th><th>SKU</th><th>Estado (QC)</th><th>Disponible</th><th>Img</th><th>Publicado</th><th></th></tr></thead>
             <tbody>
               {prods.map((p) => {
                 const link = mapa[p.sku] // vínculo con el hub (si se publicó desde Ventoki)
@@ -125,7 +132,12 @@ export default function FalabellaEstado({ cuenta }) {
                     <td className="strong">{link?.titulo || p.nombre || '—'}</td>
                     <td className="sm muted">{p.sku}</td>
                     <td>{qcBadge(p.qc)}</td>
-                    <td className="sm">{p.stock ?? '—'}</td>
+                    <td className="sm">
+                      <span className="strong">{(p.disponible ?? p.stock) ?? '—'}</span>
+                      {p.reservado != null && Number(p.reservado) > 0 && (
+                        <div className="muted xs" title="Unidades vendidas pendientes de despacho (no disponibles para venta)">🔒 {p.reservado} reservado{Number(p.reservado) === 1 ? '' : 's'}</div>
+                      )}
+                    </td>
                     <td className="sm">{p.img ? '✓' : '—'}</td>
                     <td className="sm">{p.publicado ? 'Sí' : 'No'}</td>
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
@@ -147,7 +159,7 @@ export default function FalabellaEstado({ cuenta }) {
           </table>
         </div>
       )}
-      <p className="muted xs" style={{ margin: 0 }}>«En revisión» = Falabella está validando; «Rechazado» = revisa la categoría/atributos y vuelve a publicar. «No vinculado» = lo publicaste fuera de Ventoki.</p>
+      <p className="muted xs" style={{ margin: 0 }}>«Disponible» = unidades vendibles; «🔒 reservado» = vendidas pendientes de despacho (no se descuentan del disponible dos veces). «En revisión» = Falabella está validando; «Rechazado» = revisa la categoría/atributos y vuelve a publicar. «No vinculado» = lo publicaste fuera de Ventoki.</p>
     </div>
   )
 }
